@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>潜器闭环轨迹 · 实验时间曲线</title>
+<style>
+:root{color-scheme:light;--ink:#17283d;--muted:#627387;--line:#dce4ed;--blue:#1769b0;--bg:#f2f5f9}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 system-ui,"Noto Sans CJK SC",sans-serif}
+header,main{max-width:1540px;margin:auto;padding:26px 30px}header{padding-bottom:10px}h1{font-size:30px;margin:2px 0 6px;letter-spacing:-1px}h2{font-size:22px;margin:32px 0 12px}h3{font-size:16px;margin:0}.eyebrow{color:var(--blue);font-weight:700;letter-spacing:2px;font-size:12px}.subtitle,.muted{color:var(--muted)}.subtitle{margin:0}button,input,select{font:inherit}button,select,input{border:1px solid #cbd7e5;border-radius:7px;padding:6px 10px;background:white;color:var(--ink)}button{cursor:pointer}button:hover{background:#eaf2ff}input{width:95px}.toolbar{position:sticky;top:0;z-index:20;border-block:1px solid var(--line);background:#f9fbfff2;backdrop-filter:blur(12px);padding:10px 30px;display:flex;align-items:center;gap:9px;flex-wrap:wrap}.toolbar a{color:var(--blue);text-decoration:none;margin-right:8px}.cards{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin:18px 0}.stat{background:white;border:1px solid var(--line);padding:15px 17px;border-radius:10px}.stat strong{font-size:27px;display:block;letter-spacing:-1px}.stat span{font-size:12px;color:var(--muted)}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:17px}.panel{background:white;border:1px solid var(--line);border-radius:12px;overflow:hidden}.panel .text{padding:17px 20px 0}.panel p{font-size:12px;color:var(--muted);margin:3px 0 0;min-height:22px}.plot{height:320px;width:100%}.wide{grid-column:1/-1}.wide .plot{height:390px}.note{border-left:3px solid #76a8dc;background:#eaf2fc;padding:12px 18px;margin:16px 0;font-size:13px}.legend{display:flex;flex-wrap:wrap;gap:18px;font-size:12px;margin:10px 0}.swatch{display:inline-block;width:13px;height:10px;margin-right:6px;border-radius:2px}.events{width:100%;border-collapse:collapse;background:white;font-size:13px}.events td,.events th{text-align:left;padding:9px 14px;border-bottom:1px solid var(--line)}.events td:first-child{white-space:nowrap}details{border:1px solid var(--line);padding:12px 18px;border-radius:9px;background:white;margin:20px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:#475d75}footer{color:var(--muted);padding:25px 0;font-size:12px}.status{font-size:12px;color:var(--muted);margin-left:auto}#renderError{color:#ac2635}nav{display:flex;gap:12px;flex-wrap:wrap;margin:15px 0}nav a{color:var(--blue);text-decoration:none;font-size:13px}@media(max-width:950px){.cards{grid-template-columns:repeat(3,1fr)}.grid{grid-template-columns:1fr}.wide{grid-column:auto}header,main{padding:18px 14px}.toolbar{padding:9px 14px}.plot{height:330px}.status{display:none}}
+</style></head><body>
+<header><div class="eyebrow" id="method-label">CLOSED LOOP · RECORDED DATA</div><h1>潜器轨迹跟踪实验</h1><p class="subtitle" id="subtitle"></p>
+<nav><a href="#overview">总览</a><a href="#error">位置与误差</a><a href="#attitude">姿态</a><a href="#velocity">速度</a><a href="#actuators">推进器</a><a href="#health">定位与控制链路</a><a href="#events">事件与来源</a></nav>
+<div class="cards" id="cards"></div>
+<div class="note">误差参照 <b>EKF 反馈</b>，没有独立定位真值。时间轴从本次按 Start 启动计时，含下潜、等待和停用前后各 2 秒。无效 EKF 段留空，不用于跟踪精度统计；MCU 压力/IMU 可在该阶段继续显示。推力来自历史静态标定曲线估算，并非拉力计或 ESC 实测。</div></header>
+<div class="toolbar"><label>查看 <select id="preset"><option value="full">完整试验</option><option value="tracking">平面跟踪</option><option value="preparation">下潜与等待</option></select></label><label>起始 <input id="from" type="number" step="0.1"> s</label><label>结束 <input id="to" type="number" step="0.1"> s</label><button id="apply">应用时间范围</button><button id="reset">恢复全程</button><button id="csv">导出曲线 CSV</button><span class="status">拖拽缩放 · 双击复位 · 点击图例切换曲线 · 右上角下载 PNG</span></div>
+<main><div id="renderError"></div><div class="legend" id="legend"></div><div id="sections"></div>
+<section id="events"><h2>事件与数据来源</h2><table class="events"><thead><tr><th>时间 / s</th><th>阶段</th><th>说明</th></tr></thead><tbody id="eventRows"></tbody></table>
+<details><summary>坐标、时间对齐与统计口径</summary><p>位置使用 ROS 世界 x/y，深度为水面向下。姿态从记录的 Unity ZXY 旋转矩阵严格转换到 ROS FLU 的 roll/pitch/yaw；yaw 绘制在 ±180° 范围，航向误差使用最短角差。机体系 x 向前、y 向左、z 向上；角速度是机体角速度，不是欧拉角差分。</p><p>瞬时位置误差 = 当前 EKF 位置 − 当前参考位置；沿程误差沿计划航向投影，横向误差带符号。位置/姿态/速度无效段均断线，精度统计仅使用已使能且模式为 MPC 的有效样本。参考速度按参考时钟重建，与当前记录参考位置对齐，而非使用未来预测步。</p><p>位置差分速度来自连续有效定位的数值梯度，受视觉噪声影响；融合速度先从 COM 修正到艇体原点，再旋转到世界系，与位置差分使用同一位置基准。它不是独立速度真值。</p><p>MCU 回传油门为最近接收的驱动缓存，和本周期请求并非严格同一时刻；不把二者差值解释为执行器误差或力误差。仅使用新鲜 MCU 缓存估算推力。CH 正方向沿各通道“正油门推力轴”，合力/力矩为机体系 COM 处 ROS FLU。标定文件必须与本次 manifest 哈希一致，否则不绘制回传推力估算。</p><p>数据按实际主机时间绘制，不假定周期恒为 100 ms。图形可用时间范围筛选；页首指标为整段有效跟踪统计，不随缩放改变。失视觉段不用于水平精度指标，但保留阶段和时间记录。</p></details>
+<details><summary>参数、文件指纹与记录快照</summary><pre id="provenance"></pre></details></section>
+<footer>本文件包含完整绘图库和本段曲线数据，可离线打开。所有操作仅分析已记录数据，不连接机器人、不发送控制指令。<span id="renderDone"></span></footer></main>
+<script>__PLOTLY_LIBRARY__</script>
+<script id="run-data" type="application/json">__RUN_DATA__</script>
+<script>
+'use strict';
+const D=JSON.parse(document.getElementById('run-data').textContent);
+document.getElementById('method-label').textContent=({fossen:'FOSSEN',g1:'G1 OFFLINE',g1_online:'G1 + ONLINE'}[D.meta.method]||D.meta.controller)+' · CLOSED LOOP · RECORDED DATA';
+const palette=['#1769b0','#e27824','#12968d','#a45ba8','#dd5261','#7e8a2f','#7862c5','#596b7e'];
+const modeNames={disabled:'停用',diving:'下潜',waiting_vision:'深度 / 定位确认',mpc:'平面 MPC',depth_attitude_hold:'视觉降级定深',vision_recovered_wait_neutral:'视觉恢复等待回中'};
+const modeColors={disabled:'rgba(120,130,145,.08)',diving:'rgba(53,111,210,.10)',waiting_vision:'rgba(135,92,196,.12)',mpc:'rgba(0,0,0,0)',depth_attitude_hold:'rgba(238,159,47,.18)',vision_recovered_wait_neutral:'rgba(238,159,47,.12)'};
+const col=(arr,i)=>arr.map(r=>r?r[i]:null),mask=(arr,condition)=>arr.map((v,i)=>condition[i]?v:null);
+const finite=v=>typeof v==='number'&&Number.isFinite(v),fmt=(v,n=2)=>finite(v)?v.toFixed(n):'—';
+const goodRef=D.ref.map(r=>r&&finite(r[0]));const zero=goodRef.map(x=>x?0:null);
+const yawRef=D.ref_yaw_deg.map(v=>finite(v)?((v+180)%360+360)%360-180:null);
+const charts=[],rendered=[];let currentRange=[D.t[0],D.t.at(-1)],syncing=false;
+const trace=(name,y,color,dash='solid')=>({name,x:D.t,y,type:'scatter',mode:'lines',line:{color,width:1.55,dash},connectgaps:false,hovertemplate:'%{x:.2f} s<br>%{y:.4f}<extra>'+name+'</extra>'});
+const ref=(name,y)=>trace(name,y,'#17283d','dash');
+const modeShapes=()=>D.intervals.filter(x=>x.mode!=='mpc').map(s=>({type:'rect',xref:'x',yref:'paper',x0:s.start,x1:s.end,y0:0,y1:1,fillcolor:modeColors[s.mode],line:{width:0},layer:'below'}));
+function addSection(id,title){const s=document.createElement('section');s.id=id;const h=document.createElement('h2');h.textContent=title;s.append(h);const grid=document.createElement('div');grid.className='grid';s.append(grid);document.getElementById('sections').append(s);return grid;}
+function chart(grid,title,note,traces,ytitle,options={}){const panel=document.createElement('article');panel.className='panel'+(options.wide?' wide':'');const text=document.createElement('div');text.className='text';const h=document.createElement('h3');h.textContent=title;const p=document.createElement('p');p.textContent=note;text.append(h,p);const div=document.createElement('div');div.className='plot';panel.append(text,div);grid.append(panel);charts.push({div,traces,ytitle,options,title,ready:false});}
+function lines(arr,names,indices=names.map((_,i)=>i)){return indices.map((i,j)=>trace(names[j],col(arr,i),palette[i%8]));}
+const args=D.meta.configuration;
+document.getElementById('subtitle').textContent=`${D.meta.run.split('/').at(-1)} · 试次 ${D.meta.trial_index+1}/${D.meta.trial_count} · 单程 ${args.line_distance} m · 峰值参考速度 ${args.line_speed} m/s · 目标深度 ${args.dive_depth} m · 往返 ${args.line_cycles} 次`;
+const metrics=[['水平 RMSE',D.summary.tracking_rmse_cm,'cm'],['水平最大误差',D.summary.tracking_max_cm,'cm'],['95% 水平误差',D.summary.tracking_p95_cm,'cm'],['深度 RMSE',D.summary.depth_rmse_cm,'cm'],['航向 RMSE',D.summary.yaw_rmse_deg,'°'],['完整墙钟时间',D.summary.duration_sec,'s']];
+document.getElementById('cards').innerHTML=metrics.map(([n,v,u])=>`<div class="stat"><span>${n}</span><strong>${fmt(v)} <small style="font-size:13px">${u}</small></strong></div>`).join('');
+document.getElementById('legend').innerHTML=Object.entries(modeNames).filter(([k])=>k!=='mpc').map(([k,v])=>`<span><i class="swatch" style="background:${modeColors[k]}"></i>${v}</span>`).join('')+'<span>正常 MPC：白色背景</span>';
+let grid=addSection('overview','01 / 轨迹与执行进度');
+chart(grid,'世界平面轨迹','虚线为参考；实线只显示有效平面跟踪。可按时间范围查看某次往返。',[
+ {name:'参考路径',x:col(D.ref,0),y:col(D.ref,1),mode:'lines',line:{color:'#17283d',dash:'dash',width:2},connectgaps:false},
+ {name:'EKF 实际路径',x:mask(col(D.xyz,0),D.tracking),y:mask(col(D.xyz,1),D.tracking),mode:'lines',line:{color:palette[0],width:1.6},connectgaps:false},
+ {name:'下潜 / 准备位置',x:mask(col(D.xyz,0),D.mode.map(m=>['diving','waiting_vision'].includes(m))),y:mask(col(D.xyz,1),D.mode.map(m=>['diving','waiting_vision'].includes(m))),mode:'lines',line:{color:'#b29bd7',width:1},connectgaps:false}
+],'世界 y / m',{path:true});
+chart(grid,'参考时钟与控制阶段','参考时钟从平面 MPC 才开始；视觉降级时暂停。',[trace('平面参考时钟',D.clock,palette[0]),trace('实际使能（右轴）',D.armed.map(Number),palette[2])],'参考时间 / s',{secondAxis:true});
+grid=addSection('error','02 / 位置、深度与跟踪误差');
+chart(grid,'水平位置误差 — 时间','到当前参考点的距离；仅统计有效 MPC。',[trace('水平误差',D.horizontal_cm,palette[0])],'误差 / cm');
+chart(grid,'沿程误差与横向偏离','沿程带正负号；横向偏离是到参考直线的距离分量。',[trace('沿程误差',D.along.map((v,i)=>finite(v)&&finite(D.along_ref[i])&&D.tracking[i]?(v-D.along_ref[i])*100:null),palette[0]),trace('横向误差',mask(D.cross_cm,D.tracking),palette[1])],'误差 / cm');
+for(let i=0;i<2;i++)chart(grid,`世界 ${['x','y'][i]} 位置 — 时间`,'EKF 位置与同一参考时刻的位置。',[trace('EKF',col(D.xyz,i),palette[i]),ref('参考',col(D.ref,i))],`世界 ${['x','y'][i]} / m`);
+chart(grid,'深度 — 时间','深度向下为正，压力深度已按安装偏移和姿态修正。',[trace('EKF 艇体深度',col(D.xyz,2).map(v=>finite(v)?-v:null),palette[0]),trace('MCU 压力修正深度',D.pressure_depth,palette[2]),ref('控制器深度目标',D.target_depth)],'深度 / m');
+chart(grid,'深度误差 — 时间','实际深度 − 目标深度；正值表示比目标更深。',[trace('EKF 跟踪深度误差',col(D.error_cm,2).map(v=>finite(v)?-v:null),palette[0]),trace('压力相对当前控制目标',D.pressure_depth.map((v,i)=>finite(v)&&finite(D.target_depth[i])?(v-D.target_depth[i])*100:null),palette[2])],'误差 / cm');
+chart(grid,'沿参考方向的行程','两次往返应呈现两次到达行程端点再返回。',[trace('实际沿程位置',D.along,palette[0]),ref('参考沿程位置',D.along_ref)],'沿程位置 / m');
+chart(grid,'世界位置误差分量','水平分量用于定位误差，z 为向上正。',lines(D.error_cm,['Δx','Δy','Δz']),'误差 / cm');
+grid=addSection('attitude','03 / 姿态角与航向误差');
+for(let i=0;i<3;i++)chart(grid,`${['Roll 横滚','Pitch 俯仰','Yaw 航向'][i]} — 时间`,i===2?'ROS 正方向逆时针，角度范围 ±180°；误差另用最短角差。':'从旋转矩阵转换为 ROS 欧拉角；另显示独立 MCU IMU 观测。',[
+ trace('EKF',col(D.angle_deg,i),palette[i]),...(i<2?[trace('MCU IMU',col(D.imu_rp_deg,i),palette[3])]:[]),ref('目标',i===2?yawRef:zero)],'角度 / °');
+chart(grid,'航向误差 — 时间','最短角差，已处理 ±180° 边界。',[trace('实际 − 参考航向',D.yaw_error_deg,palette[2])],'误差 / °');
+grid=addSection('velocity','04 / 机体速度、角速度与状态一致性');
+for(let i=0;i<3;i++)chart(grid,`${['前向 u','左向 v','上向 w'][i]} 速度 — 时间`,'EKF 的 COM 机体系线速度；平面参考速度以固定参考航向表示。',[
+ trace('EKF 速度',col(D.velocity_body,i),palette[i]),ref('平面参考速度',col(D.velocity_reference,i))],'速度 / m/s');
+chart(grid,'升沉速度 — 时间','压力深度差分经控制器低通滤波，向下为正。',[trace('压力深度变化率',D.pressure_rate,palette[2])],'下潜速度 / m/s');
+chart(grid,'三轴角速度 — 时间','ROS FLU 机体角速度；它不是欧拉角的时间导数。',lines(D.omega_body_deg,['横滚 p','俯仰 q','偏航 r']),'角速度 / °/s');
+for(let i=0;i<2;i++)chart(grid,`世界 ${['x','y'][i]} 方向：位置差分与融合速度`,'融合速度已从 COM 修正到艇体原点。位置差分易受视觉噪声影响，失效段不跨越差分。',[
+ trace('位置数值差分',col(D.position_derivative,i),'#a8b6c9'),trace('融合世界速度（艇体原点）',col(D.world_velocity,i),palette[i])],'速度 / m/s');
+grid=addSection('actuators','05 / 八路推进器与估算合力');
+const groups=[[0,1,5,7],[2,3,4,6]],names=['垂直','水平'];
+for(let g=0;g<2;g++){
+ chart(grid,`${names[g]}通道：请求油门`,'本周期电脑发出的最终归一化油门；仍以 MCU 回传判断驱动状态。',groups[g].map(i=>trace('CH'+(i+1),col(D.command,i),palette[i])),'归一化油门');
+ chart(grid,`${names[g]}通道：MCU 回传油门`,'最近接收的驱动缓存，不是实测转速；与当前请求可能存在采样延迟。',groups[g].map(i=>trace('CH'+(i+1),col(D.driver,i),palette[i])),'归一化油门');
+ chart(grid,`${names[g]}通道：回传油门估算推力`,'沿各通道正油门推力轴带符号。历史静态曲线估算，非实测力。',groups[g].map(i=>trace('CH'+(i+1)+' 估算',col(D.force_driver,i),palette[i])),'估算推力 / N');
+}
+chart(grid,'机体系估算合力 — 时间','由新鲜 MCU 油门与标定几何重建，ROS FLU，非力传感器观测。',lines(D.wrench,['Fx 前','Fy 左','Fz 上']),'估算力 / N');
+chart(grid,'COM 处估算力矩 — 时间','包含推进器位置与推力方向的叉积。',lines(D.wrench,['Mx 横滚','My 俯仰','Mz 偏航'],[3,4,5]),'估算力矩 / N·m');
+grid=addSection('health','06 / 视觉、遥测与控制时序');
+chart(grid,'视觉年龄与传感器年龄','距最近更新的秒数；视觉恢复确认仍可能处于降级控制。',[
+ trace('视觉位姿年龄',D.vision_age,palette[1]),trace('IMU 年龄',D.imu_age,palette[0]),trace('深度年龄',D.depth_age,palette[2]),trace('遥测接收年龄',D.telemetry_age,palette[3])],'距更新 / s');
+chart(grid,'标签数与定位有效状态','0/1 分别表示无效/有效；检测消息过期时标签数留空。',[
+ trace('识别标签数',D.tag_count,palette[0]),trace('视觉 fresh',D.vision_fresh,palette[2]),trace('EKF 状态有效',D.valid.map(Number),palette[3]),trace('折射约束有效',D.constrained_valid,palette[1])],'标签数 / 有效位');
+chart(grid,'控制周期与求解耗时','按实际记录时间计算；下潜 PD 和平面 MPC 的求解器不同。',[
+ trace('主机周期',D.control_dt_ms,palette[0]),trace('求解耗时',D.solver_ms,palette[1]),ref(`周期停用阈值 ${D.meta.runtime_policy.maximum_cycle_gap_sec*1000} ms`,D.t.map(()=>D.meta.runtime_policy.maximum_cycle_gap_sec*1000))],'时间 / ms');
+chart(grid,'QP 收敛残差与迭代次数','残差为投影 KKT；下潜分配器与平面 MPC 阈值不同。',[
+ trace('KKT 残差',D.kkt,palette[2]),trace('迭代次数（右轴）',D.qp_iterations,palette[0])],'KKT 残差',{secondAxis:true});
+chart(grid,'八路驱动使能掩码','0 为停用、255 为八路使能；不等同于每路都有非零推力。',[trace('MCU 使能掩码',D.masks,palette[0])],'掩码 / 十进制');
+if(D.meta.method==='g1_online'){
+ grid=addSection('online','07 / 在线速度残差补偿');
+ chart(grid,'六维在线偏置 — 时间','归一化速度残差，不是 N 或 N·m；每次 Start 清零，视觉/输入缺口暂停更新。',lines(D.online_bias,['前向','升沉','横向','横滚','偏航','俯仰']),'归一化速度偏置');
+ chart(grid,'在线窗口和累计接受次数','至少 20 个连续有效的 100 ms 区间后开始更新，最多保留 40 拍。',[trace('窗内样本',D.online_samples,palette[0]),trace('累计接受次数',D.online_accepted,palette[2])],'计数');
+}
+function render(c){if(c.ready)return;c.ready=true;let traces=c.traces.map(x=>({...x}));
+ if(c.options.secondAxis)traces.at(-1).yaxis='y2';
+ const layout={paper_bgcolor:'#fff',plot_bgcolor:'#fff',font:{family:'system-ui, sans-serif',color:'#30445e',size:11},margin:{l:65,r:c.options.secondAxis?55:20,t:18,b:70},legend:{orientation:'h',y:1.17,x:0,font:{size:10}},hovermode:c.options.path?'closest':'x unified',xaxis:{title:c.options.path?'世界 x / m':'自 Start 起时间 / s',gridcolor:'#e9edf3',zerolinecolor:'#d8e2ed',...(c.options.path?{}:{range:currentRange})},yaxis:{title:c.ytitle,gridcolor:'#e9edf3',zerolinecolor:'#d8e2ed'},shapes:c.options.path?[]:modeShapes()};
+ if(c.options.path){layout.yaxis.scaleanchor='x';layout.yaxis.scaleratio=1;traces=traces.map(x=>({...x,x:x.x.map((v,i)=>D.t[i]>=currentRange[0]&&D.t[i]<=currentRange[1]?v:null),y:x.y.map((v,i)=>D.t[i]>=currentRange[0]&&D.t[i]<=currentRange[1]?v:null)}));}
+ if(c.options.secondAxis)layout.yaxis2={overlaying:'y',side:'right',showgrid:false,title:c.title.includes('QP')?'迭代次数':'使能 0/1'};
+ Plotly.newPlot(c.div,traces,layout,{responsive:true,displaylogo:false,scrollZoom:false,toImageButtonOptions:{format:'png',scale:2,filename:c.title}}).then(()=>{
+  rendered.push(c);if(!c.options.path)c.div.on('plotly_relayout',ev=>{
+   if(syncing)return;
+   if(ev['xaxis.range[0]']!==undefined)setRange([ev['xaxis.range[0]'],ev['xaxis.range[1]']],c);
+   else if(ev['xaxis.autorange'])setRange([D.t[0],D.t.at(-1)],c);
+  });
+  document.getElementById('renderDone').textContent=` 已加载 ${rendered.length}/${charts.length} 张图。`;
+ }).catch(e=>{document.getElementById('renderError').textContent='绘图失败：'+e.message;document.body.dataset.plotError=e.message;});}
+function setRange(range,source=null){if(!range.every(finite)||range[1]<=range[0])return;currentRange=range;document.getElementById('from').value=range[0].toFixed(2);document.getElementById('to').value=range[1].toFixed(2);syncing=true;
+ const tasks=rendered.filter(c=>c!==source).map(c=>{
+  if(c.options.path)return Plotly.restyle(c.div,{x:c.traces.map(x=>x.x.map((v,i)=>D.t[i]>=range[0]&&D.t[i]<=range[1]?v:null)),y:c.traces.map(x=>x.y.map((v,i)=>D.t[i]>=range[0]&&D.t[i]<=range[1]?v:null))});
+  return Plotly.relayout(c.div,{'xaxis.range':range});});
+ Promise.all(tasks).finally(()=>{syncing=false;});}
+const observer=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting){const c=charts.find(x=>x.div===e.target);render(c);observer.unobserve(e.target);}});},{rootMargin:'500px'});charts.forEach(c=>observer.observe(c.div));
+document.getElementById('apply').onclick=()=>setRange([+document.getElementById('from').value,+document.getElementById('to').value]);
+document.getElementById('reset').onclick=()=>{document.getElementById('preset').value='full';setRange([D.t[0],D.t.at(-1)]);};
+document.getElementById('preset').onchange=e=>{const indices=D.mode.map((m,i)=>(e.target.value==='tracking'?['mpc','depth_attitude_hold','vision_recovered_wait_neutral'].includes(m):e.target.value==='preparation'?['diving','waiting_vision'].includes(m):true)?i:-1).filter(i=>i>=0);if(indices.length)setRange([D.t[indices[0]],D.t[indices.at(-1)]]);};
+setRange(currentRange);
+for(const e of D.events){const tr=document.createElement('tr');for(const v of [fmt(e.t),modeNames[e.mode]||e.mode,e.status||'']){const td=document.createElement('td');td.textContent=v;tr.append(td);}document.getElementById('eventRows').append(tr);}
+document.getElementById('provenance').textContent=JSON.stringify({summary:D.summary,...D.meta},null,2);
+document.getElementById('csv').onclick=()=>{const fields=[['time_s',D.t],['control_mode',D.mode],['state_valid',D.valid],['horizontal_error_cm',D.horizontal_cm],['cross_track_error_cm',D.cross_cm],['along_m',D.along],['along_ref_m',D.along_ref],['depth_pressure_m',D.pressure_depth],['depth_target_m',D.target_depth],['yaw_error_deg',D.yaw_error_deg],['vision_age_s',D.vision_age],['solver_ms',D.solver_ms]];
+ for(const [key,labels] of Object.entries({xyz:['world_x_m','world_y_m','world_z_relative_surface_m'],angle_deg:['roll_deg','pitch_deg','yaw_deg'],velocity_body:['u_mps','v_mps','w_mps'],omega_body_deg:['p_deg_s','q_deg_s','r_deg_s'],command:Array.from({length:8},(_,i)=>'request_CH'+(i+1)),driver:Array.from({length:8},(_,i)=>'driver_CH'+(i+1)),force_driver:Array.from({length:8},(_,i)=>'estimated_force_CH'+(i+1)+'_N')}))labels.forEach((n,i)=>fields.push([n,col(D[key],i)]));
+ const escape=v=>v===null||v===undefined?'':JSON.stringify(v);const csv='\ufeff'+fields.map(x=>x[0]).join(',')+'\n'+D.t.map((_,i)=>fields.map(x=>escape(x[1][i])).join(',')).join('\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='trajectory_curves.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+window.dashboard={data:D,charts,renderAll:()=>charts.forEach(render)};
+document.body.dataset.chartCount=charts.length;
+if(new URLSearchParams(location.search).has('renderAll'))window.dashboard.renderAll();
+</script></body></html>

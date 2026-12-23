@@ -1,0 +1,8 @@
+{
+  "yaw_axis": 0,
+  "forward_axis": 3,
+  "lateral_axis": 2,
+  "up_axis": 5,
+  "down_axis": 4,
+  "start_button": 11
+}

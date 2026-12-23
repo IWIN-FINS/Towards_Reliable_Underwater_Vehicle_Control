@@ -1,0 +1,35 @@
+import numpy as np,csv,matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+plt.rcParams.update({'font.family':'Noto Sans CJK SC','font.size':10,'axes.spines.top':False,'axes.spines.right':False,'axes.edgecolor':'#aab9c2','text.color':'#152f44','axes.labelcolor':'#152f44','axes.titleweight':'bold','axes.titlepad':12})
+plt.rcParams['font.family']='Noto Sans CJK JP'
+fig,ax=plt.subplots(2,2,figsize=(12.4,8.4))
+fig.subplots_adjust(top=.84,bottom=.12,left=.08,right=.95,wspace=.24,hspace=.5)
+fig.text(.06,.94,'TCST 预测域衰减系数扫描',fontsize=20,weight='bold')
+fig.text(.06,.894,'空载实机日志回放    /    κ = 2.5    /    直线、八字各 3 条    /    2,994 个重叠窗口，按轨迹等权平均',fontsize=11)
+navy='#305582';green='#038477';orange='#c95626'
+for a in ax.flat:a.grid(axis='y',alpha=.22);a.set_axisbelow(True)
+x=np.loadtxt('uniform.csv',delimiter=',',skiprows=1)
+a=ax[0,0];a.set_title('A   统一衰减的水平与深度取舍',loc='left')
+for j,c,l in [(6,navy,'水平'),(7,green,'深度')]:a.plot(x[:,0],x[:,j],lw=2.4,c=c,label=l)
+a.set(xlabel='统一 β',ylabel='第 8 步 RMSE（mm）');a.legend(frameon=False,ncol=2,loc='center left')
+a=ax[0,1];a.set_title('B   分开设置前向与横向系数',loc='left')
+v=np.loadtxt('split_mean.csv',delimiter=',',skiprows=1)[:,4].reshape(21,21)
+a.grid(False);im=a.imshow(v.T,extent=(-.025,1.025,-.025,1.025),origin='lower',aspect='auto',cmap='viridis_r')
+fig.colorbar(im,ax=a,label='全域三维 RMSE（mm）')
+a.plot(.85,.4,'*',ms=15,c=orange,mec='white');a.set(xlabel='前向 β（垂向 1，角速度 0.7）',ylabel='横向 β')
+rows=list(csv.DictReader(open('steps.csv')))
+a=ax[1,0];a.set_title('C   前三步接近，后段差距扩大',loc='left')
+for label,c,txt in [('0.7/0.7/0.7',navy,'统一 0.7'),('0.85/1/0.4/0.7',green,'分通道')]:
+ v=[np.mean([float(r['pos']) for r in rows if 'k2p5' in r['source'] and r['profile']==label and int(r['step'])==j]) for j in range(1,9)]
+ a.plot(range(1,9),v,'o-',c=c,label=txt,lw=2);a.text(8.12,v[-1],f'{v[-1]:.2f}',color=c,va='center')
+a.set(xlabel='预测步（每步 0.1 s）',ylabel='三维位置 RMSE（mm）',xlim=(.8,9.1));a.legend(frameon=False)
+a=ax[1,1];a.set_title('D   逐轨迹复核',loc='left')
+rows=list(csv.DictReader(open('trials.csv')))
+def select(label):return np.array([float(r['pos']) for r in rows if 'k2p5' in r['source'] and r['profile']==label and r['mode']=='all'])
+v=100*(1-select('0.85/1/0.4/0.7')/select('0.7/0.7/0.7'))
+a.bar(range(6),v,color=[green,green,orange]*2,width=.65)
+for j,m in enumerate(v):a.text(j,m+.09,f'{m:.1f}%',ha='center')
+a.set_xticks(range(6),['八字 1','八字 2','八字 3','直线 1','直线 2','直线 3']);a.set(ylim=(0,6),ylabel='全域三维 RMSE 降幅（%）',xlabel='橙色为未参与首轮选参的第 3 次试验')
+fig.text(.06,.035,'分通道方案：前向 0.85，垂向 1.00，横向 0.40，角速度 0.70。回放固定观测起点与已执行推力，结果仅代表预测性能。',color=navy)
+fig.savefig('beta.png',dpi=160);fig.savefig('beta.pdf')

@@ -1,0 +1,23 @@
+localization_noise_injector:
+  ros__parameters:
+    # This is an opt-in experiment profile.  It publishes ONLY the separate
+    # *_noisy topics; start the motion-controller launch with explicit adapter
+    # overrides before it can affect a controller.
+    enabled: true
+    seed: 20260905
+    inject_covariance: true
+
+    input_pose_topic: /finsrov/pose
+    output_pose_topic: /finsrov/pose_noisy
+    # Values are expressed in pool_world axes [x, y, z].  Choose final values
+    # from the measured held-out localization-error distribution, not this example.
+    position_stddev_m: [0.05, 0.05, 0.05]
+    # Additive roll/pitch/yaw perturbations in degrees to Pose orientation.
+    pose_rpy_stddev_deg: [0.0, 0.0, 10.0]
+
+    # The controller consumes a separate fused IMU orientation.  Enable this
+    # to make yaw perturbations visible to the controller state as well.
+    inject_imu_orientation: true
+    input_imu_topic: /finsrov/imu_link
+    output_imu_topic: /finsrov/imu_link_noisy
+    imu_rpy_stddev_deg: [0.0, 0.0, 10.0]

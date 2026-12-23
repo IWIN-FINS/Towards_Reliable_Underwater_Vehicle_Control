@@ -1,0 +1,50 @@
+# Physical DShot channels confirmed by the operator's individual-channel test.
+# This file describes the current joystick/PID vessel; it does not change control.
+schema_version: 1
+output_order: physical_dshot_channels_1_to_8
+body_frame: ros_flu_x_forward_y_left_z_up
+source: operator_channel_and_force_direction_tests_2026_10_31
+canonical_order: [V_LF, V_LB, V_RB, V_RF, H_LF, H_LB, H_RB, H_RF]
+dshot_to_canonical_index: [0, 1, 5, 4, 6, 3, 7, 2]
+positive_throttle_retest:
+  basis: operator_confirmed_2026_11_01
+  throttle: 0.12
+  matches_previous_observations: true
+  # Vertical observations are body thrust directions; horizontal observations
+  # are hull yaw viewed from above, not measured axial-force vectors or RPM.
+  observations_in_output_order: [down, up, yaw_ccw, yaw_ccw, yaw_ccw, down, yaw_cw, down]
+propeller_identification:
+  confirmed: true
+  basis: operator_confirmed_2026_11_01
+  # normal = 正桨; reverse = 反桨. These labels describe blade handedness,
+  # not the sign of throttle, measured RPM, or body-frame thrust.
+curve_reuse:
+  vertical_uses_horizontal_curve: true
+  basis: operator_confirmed_2026_10_31
+  applies_to_dshot_channels: [1, 2, 3, 4, 5, 6, 7, 8]
+  per_channel_branch_assignment_confirmed: true
+  branch_basis: operator_force_effect_to_rotation_branch_confirmed_2026_11_01
+  # +1: positive DShot throttle selects the positive-rotation curve branch.
+  positive_throttle_rotation_sign: [1, -1, -1, -1, 1, 1, -1, 1]
+  historical_final_throttle_scale: 0.4
+  historical_scale_basis: FineSUB_2209344_and_FinsSim_64aef81_f06d10a_source_defaults
+  historical_run_configuration_recorded: false
+  supply_voltage_matches_calibration: true
+  supply_voltage_basis: operator_confirmed_2026_11_01
+  supply_voltage_v: null
+geometry_reuse:
+  source: tools/finsrov_wrench_geometry.yaml
+  basis: operator_confirmed_same_experimental_platform
+  horizontal_axes: inferred_from_geometry_and_observed_yaw
+  force_estimate_kind: static_bollard_curve_estimate_not_measured_force
+# A null means unmeasured. Do not replace it with historical geometry or zeros.
+channels:
+  - {channel: 1, name: V_LF, propeller_type: normal, positive_observation: down, axis_body: [0, 0, -1], position_from_com_m: null, command_force_fit: null}
+  - {channel: 2, name: V_LB, propeller_type: reverse, positive_observation: up, axis_body: [0, 0, 1], position_from_com_m: null, command_force_fit: null}
+  - {channel: 3, name: H_LB, propeller_type: reverse, positive_observation: yaw_ccw, axis_body: null, position_from_com_m: null, command_force_fit: null}
+  - {channel: 4, name: H_LF, propeller_type: normal, positive_observation: yaw_ccw, axis_body: null, position_from_com_m: null, command_force_fit: null}
+  - {channel: 5, name: H_RB, propeller_type: normal, positive_observation: yaw_ccw, axis_body: null, position_from_com_m: null, command_force_fit: null}
+  - {channel: 6, name: V_RF, propeller_type: normal, positive_observation: down, axis_body: [0, 0, -1], position_from_com_m: null, command_force_fit: null}
+  - {channel: 7, name: H_RF, propeller_type: reverse, positive_observation: yaw_cw, axis_body: null, position_from_com_m: null, command_force_fit: null}
+  - {channel: 8, name: V_RB, propeller_type: reverse, positive_observation: down, axis_body: [0, 0, -1], position_from_com_m: null, command_force_fit: null}
+training_input_ready: false

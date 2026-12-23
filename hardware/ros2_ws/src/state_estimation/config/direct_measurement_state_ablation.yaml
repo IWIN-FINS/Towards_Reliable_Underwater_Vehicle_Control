@@ -1,0 +1,30 @@
+direct_measurement_state:
+  ros__parameters:
+    # Opt-in EKF ablation.  This node publishes only the following isolated
+    # namespace and must never be configured to overwrite /finsrov/pose.
+    vision_6d_topic: /finsrov/vision/refracted_pose_6d
+    imu_raw_topic: /finsrov/hardware/imu_raw
+    depth_raw_topic: /finsrov/hardware/depth_raw
+
+    pose_topic: /finsrov/ablation/no_ekf/pose
+    imu_topic: /finsrov/ablation/no_ekf/imu_link
+    depth_topic: /finsrov/ablation/no_ekf/depth_link
+    dvl_topic: /finsrov/ablation/no_ekf/dvl_link
+    status_topic: /finsrov/ablation/no_ekf/status
+
+    world_frame_id: pool_world
+    body_frame_id: finsrov_base_link
+    depth_frame_id: finsrov_depth_link
+    publish_rate_hz: 60.0
+    vision_timeout_sec: 0.25
+    imu_timeout_sec: 0.10
+    depth_timeout_sec: 0.30
+
+    # Supplied by pool_world.yaml at launch.  The pressure-sensor offset is
+    # retained so the no-EKF branch has the same vertical measurement model as
+    # the standard fusion branch; only temporal filtering is removed.
+    velocity_difference_max_dt_sec: 0.25
+    vision_position_covariance_xy: 0.0025
+    vision_yaw_covariance: 0.05
+    depth_covariance: 0.0025
+    direct_velocity_covariance: 0.10

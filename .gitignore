@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+*.so
+*.log
+*.bag
+*.db3
+*.mcap
+*.jsonl
+.env*
+.venv/
+install/
+build/
+sessions/
+ros2_ws/runtime/fossen_mpc/
+**/.github/
